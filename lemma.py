@@ -15,6 +15,7 @@ from typing import Sequence
 import tensorflow as tf
 
 
+
 @tf.keras.utils.register_keras_serializable(package="lemma")
 class InstanceNormalization(tf.keras.layers.Layer):
     """Channel-wise instance normalization without trainable affine terms.
