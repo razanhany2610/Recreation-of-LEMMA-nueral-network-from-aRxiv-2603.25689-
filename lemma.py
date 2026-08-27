@@ -136,22 +136,28 @@ def build_lemma(
     image = tf.keras.Input(shape=input_shape, name="image")
     l1, l2, l3 = LaplacianPyramid(name="laplacian_pyramid")(image)
 
-    # Low-level feature branch (LFB): reported 64-channel residual chain.
+    # Low-level feature branch (LFB): operates at L3 resolution.
     l3f = _conv_lrelu(l3, 16, "lfb_stem", norm=True)
     l3f = _conv_lrelu(l3f, 64, "lfb_expand")
     l3f = _residual_chain(l3f, 64, nrbl, "lfb")
     l3f = _conv_lrelu(l3f, 16, "lfb_project", norm=True)
     l3f = _conv_lrelu(l3f, num_classes, "lfb_output")
 
-    # Eq. (1): keep an explicitly upsampled, lightly transformed L3 pathway.
-    l3_up = _conv_lrelu(l3, num_classes, "l3_upsample", transpose=True)
+    # Upsample both L3 pathways to L2 resolution before fusion.
+    l3f_up = _conv_lrelu(
+        l3f, num_classes, "lfb_upsample", transpose=True
+    )
+
+    l3_up = _conv_lrelu(
+        l3, num_classes, "l3_upsample", transpose=True
+    )
 
     # Middle feature branch (MFB), operating at L2 resolution.
-    mfb_input = tf.keras.layers.Concatenate(name="mfb_concat_l2_l3")([l2, l3f, l3_up])
+    mfb_input = tf.keras.layers.Concatenate(name="mfb_concat_l2_l3")([l2, l3f_up, l3_up])
     mfb = _conv_lrelu(mfb_input, 64, "mfb_stem")
     mfb = _residual_chain(mfb, 64, nrbm, "mfb")
     mfb = _conv_lrelu(mfb, num_classes, "mfb_output")
-    mfb = tf.keras.layers.Concatenate(name="mfb_concat_lfb")([mfb, l3f])
+    mfb = tf.keras.layers.Concatenate(name="mfb_concat_lfb")([mfb, l3f_up])
     mfb_up = _conv_lrelu(mfb, num_classes, "mfb_upsample", transpose=True)
 
     # High feature branch (HFB): paper reports 16-channel residual processing.
@@ -165,3 +171,21 @@ def build_lemma(
 def segmentation_probabilities(logits: tf.Tensor) -> tf.Tensor:
     """Convert LEMMA logits to a categorical segmentation distribution."""
     return tf.nn.softmax(logits, axis=-1)
+
+
+if __name__ == "__main__":
+    model = build_lemma(
+        input_shape=(512, 512, 3),
+        num_classes=2,
+        residual_blocks=(6, 7, 4),
+    )
+
+    model.summary()
+
+    # Test one dummy image
+    dummy_input = tf.random.uniform((1, 512, 512, 3))
+    output = model(dummy_input)
+
+    print("\nModel test successful!")
+    print("Input shape:", dummy_input.shape)
+    print("Output shape:", output.shape)

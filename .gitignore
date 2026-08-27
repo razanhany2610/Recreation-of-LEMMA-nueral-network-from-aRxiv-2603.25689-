@@ -1,1 +1,6 @@
 tf_env/
+.venv/
+.venv-gpu/
+__pycache__/
+*.pyc
+.python-version
